@@ -126,13 +126,13 @@ def render_kpi(title, value_base, value_estr, lift, is_inverse=False):
     elif lift < 0:
         color_class = "delta-positive" if is_inverse else "delta-negative"
         
-    return f\"\"\"
+    return f"""
     <div class="kpi-card">
         <div class="kpi-title">{title}</div>
         <div class="kpi-value">{value_estr}</div>
         <div class="kpi-delta {color_class}">({prefix}{lift:.1f}% vs Base: {value_base})</div>
     </div>
-    \"\"\"
+    """
 
 with col1:
     st.markdown(render_kpi("Nivel de Servicio Promedio", f"{ns_base_mean:.2f}", f"{ns_estr_mean:.2f}", ns_lift, False), unsafe_allow_html=True)
