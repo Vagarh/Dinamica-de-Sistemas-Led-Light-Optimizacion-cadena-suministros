@@ -1,0 +1,376 @@
+{UTF-8}
+********************************************************
+	.Niveles (Stocks)
+********************************************************~
+		Variables de Nivel del Sistema
+	|
+
+STOCK INVENTARIO= INTEG (
+	tasa compras-tasa ventas,
+		15000)
+	~	unidades
+	~	Inventario fisico disponible en bodega. Condicion inicial: 15000 unidades \
+		segun datos operativos de la empresa.
+	|
+
+PEDIDOS PENDIENTES= INTEG (
+	tasa retrasos-tasa despacho,
+		50)
+	~	pedidos
+	~	Acumulado de ordenes de venta sin despachar. Condicion inicial: 50 pedidos \
+		segun estimacion operativa.
+	|
+
+********************************************************
+	.Flujos (Tasas)
+********************************************************~
+		Variables de Flujo del Sistema
+	|
+
+tasa ventas=
+	demanda base*(1+efecto estacionalidad)*Nivel Servicio
+	~	unidades/Week
+	~	Flujo de salida de productos del stock hacia el cliente. Modulado por \
+		demanda base, estacionalidad y nivel de servicio.
+	|
+
+tasa compras=
+	SMOOTH3(orden compra, delay importacion)
+	~	unidades/Week
+	~	Flujo de entrada de mercancia importada al stock. Utiliza SMOOTH3 para \
+		representar el delay de importacion de 45-90 dias (10 semanas promedio) \
+		con distribucion de tercer orden.
+	|
+
+tasa retrasos=
+	MAX(0, (tasa ventas/unidades por pedido)*factor retraso*(1+penalidad picking))
+	~	pedidos/Week
+	~	Tasa de generacion de pedidos no atendidos a tiempo. Convierte unidades \
+		vendidas a pedidos y aplica factor de retraso y penalidad de picking.
+	|
+
+unidades por pedido=
+	50
+	~	unidades/pedido
+	~	Promedio de unidades por pedido. Basado en datos operativos.
+	|
+
+penalidad picking=
+	MAX(0, (factor picking-1)*0.5)
+	~	Dmnl
+	~	Penalidad proporcional por ineficiencia del picking. Solo aplica cuando \
+		factor_picking > 1 (picking mas lento que el optimo).
+	|
+
+tasa despacho=
+	PEDIDOS PENDIENTES/tiempo resolucion pedidos
+	~	pedidos/Week
+	~	Flujo de salida de pedidos pendientes. Representa la velocidad a la que se \
+		atienden los pedidos acumulados.
+	|
+
+********************************************************
+	.Variables Auxiliares y Parametros
+********************************************************~
+		Ecuaciones Auxiliares del Modelo
+	|
+
+orden compra=
+	MAX(0, (stock objetivo-STOCK INVENTARIO)/delay importacion)
+	~	unidades/Week
+	~	Orden de compra generada cuando el stock esta por debajo del objetivo. La \
+		brecha se divide entre el delay para obtener una tasa de reposicion.
+	|
+
+Nivel Servicio=
+	MAX(0, MIN(1, (1-PEDIDOS PENDIENTES/pedidos totales referencia)*Visibilidad Stock))
+	~	Dmnl
+	~	Indicador de desempeno que mide la proporcion de pedidos despachados a \
+		tiempo. Combina el efecto de pedidos pendientes acumulados con la \
+		visibilidad del stock. Rango [0,1].
+	|
+
+Visibilidad Stock=
+	1-(0.4*Procesos Manuales)
+	~	Dmnl
+	~	Grado de exactitud del inventario registrado vs real. Con \
+		Procesos_Manuales=0.8, Visibilidad=0.68. Con WMS (0.2), Visibilidad=0.92. \
+		Rango [0,1].
+	|
+
+Tiempo Picking=
+	tiempo picking base*(1+0.12*LN(MAX(1, Lineas Pedido)))
+	~	segundos/linea
+	~	Tiempo promedio para preparar una linea de pedido. Aumenta \
+		logaritmicamente con la complejidad del pedido (numero de lineas).
+	|
+
+factor retraso=
+	1-Nivel Servicio
+	~	Dmnl
+	~	Proporcion de pedidos que se retrasan. A menor nivel de servicio, mayor \
+		factor de retraso. Crea retroalimentacion positiva (R1).
+	|
+
+factor picking=
+	Tiempo Picking/tiempo picking optimo
+	~	Dmnl
+	~	Ratio entre el tiempo de picking actual y el optimo. Valores >1 indican \
+		ineficiencia que contribuye a retrasos.
+	|
+
+efecto estacionalidad=
+	0.15*SIN(2*3.14159*Time/52)
+	~	Dmnl
+	~	Variacion estacional de la demanda con ciclo anual (52 semanas). Amplitud \
+		de +-15% sobre la demanda base, representando picos en temporadas de \
+		construccion y fin de anio.
+	|
+
+********************************************************
+	.Parametros
+********************************************************~
+		Parametros del Modelo
+	|
+
+demanda base=
+	2500
+	~	unidades/Week
+	~	Demanda promedio semanal basada en registros operativos de la empresa.
+	|
+
+stock objetivo=
+	20000
+	~	unidades
+	~	Nivel de inventario objetivo para mantener operacion fluida.
+	|
+
+delay importacion=
+	10
+	~	Week
+	~	Tiempo promedio entre la orden de compra y la recepcion de mercancia. \
+		Representa el ciclo de importacion de 45-90 dias (10 semanas promedio).
+	|
+
+tiempo resolucion pedidos=
+	1.5
+	~	Week
+	~	Tiempo promedio para resolver y despachar un pedido pendiente.
+	|
+
+tiempo picking base=
+	140
+	~	segundos/linea
+	~	Tiempo base de picking por linea segun datos operativos (promedio \
+		registrado Ago 2025 - Feb 2026).
+	|
+
+tiempo picking optimo=
+	90
+	~	segundos/linea
+	~	Tiempo de picking objetivo tras implementar mejoras de slotting y \
+		reorganizacion de almacen.
+	|
+
+Lineas Pedido=
+	5
+	~	lineas/pedido
+	~	Numero promedio de lineas de producto por pedido. Basado en datos \
+		operativos del almacen.
+	|
+
+Procesos Manuales=
+	0.8
+	~	Dmnl
+	~	Indice de dependencia de herramientas manuales (Excel). 0.8 = alta \
+		dependencia (escenario base). 0.2 = con WMS implementado.
+	|
+
+pedidos totales referencia=
+	250
+	~	pedidos
+	~	Referencia de pedidos activos para normalizar el nivel de servicio. Basado \
+		en capacidad semanal de procesamiento (
+	|
+
+Capacidad Despacho Semanal=
+	3000
+	~	unidades/Week
+	~	Capacidad maxima de despacho del almacen por semana, limitada por personal \
+		y espacio operativo.
+	|
+
+********************************************************
+	.Indicadores Adicionales
+********************************************************~
+		Variables para Monitoreo y Analisis
+	|
+
+Cobertura Inventario=
+	STOCK INVENTARIO/tasa ventas
+	~	Week
+	~	Semanas de inventario disponible al ritmo actual de ventas.
+	|
+
+Brecha Stock=
+	stock objetivo-STOCK INVENTARIO
+	~	unidades
+	~	Diferencia entre el stock objetivo y el stock actual. Valores positivos \
+		indican deficit.
+	|
+
+Ventas Acumuladas= INTEG (
+	tasa ventas,
+		0)
+	~	unidades
+	~	Total acumulado de unidades vendidas durante la simulacion.
+	|
+
+Pedidos Resueltos Acumulados= INTEG (
+	tasa despacho,
+		0)
+	~	pedidos
+	~	Total acumulado de pedidos pendientes que fueron resueltos.
+	|
+
+********************************************************
+	.Control
+********************************************************~
+		Simulation Control Parameters
+	|
+
+FINAL TIME  = 104
+	~	Week
+	~	Horizonte de simulacion: 104 semanas (24 meses / 2 anios). Permite \
+		observar al menos 2 ciclos estacionales completos y 8-10 ciclos de \
+		importacion.
+	|
+
+INITIAL TIME  = 0
+	~	Week
+	~	The initial time for the simulation.
+	|
+
+SAVEPER  = 
+        TIME STEP
+	~	Week [0,?]
+	~	The frequency with which output is stored.
+	|
+
+TIME STEP  = 1
+	~	Week [0,?]
+	~	Paso de tiempo: 1 semana. Compatible con los ciclos operativos del almacen \
+		y la frecuencia de despacho.
+	|
+
+\\\---/// Sketch information - do not modify anything except names
+V300  Do not put anything below this section - it will be ignored
+*View 1
+$-1--1--1,0,|12||-1--1--1|-1--1--1|-1--1--1|-1--1--1|-1--1--1|96,96,82,0
+10,1,STOCK INVENTARIO,742,329,55,28,3,3,0,0,0,0,0,0,0,0,0,0,0,0
+10,2,PEDIDOS PENDIENTES,1146,329,55,28,3,3,0,0,0,0,0,0,0,0,0,0,0,0
+12,3,48,516,329,10,8,0,3,0,0,-1,0,0,0,0,0,0,0,0,0
+12,4,48,936,329,10,8,0,3,0,0,-1,0,0,0,0,0,0,0,0,0
+12,5,48,972,329,10,8,0,3,0,0,-1,0,0,0,0,0,0,0,0,0
+12,6,48,1322,329,10,8,0,3,0,0,-1,0,0,0,0,0,0,0,0,0
+1,7,9,1,4,0,0,22,0,0,0,-1--1--1,,1|(654,329)|
+1,8,9,3,100,0,0,22,0,0,0,-1--1--1,,1|(566,329)|
+11,9,0,614,329,7,8,34,3,0,0,1,0,0,0,0,0,0,0,0,0
+10,10,tasa compras,614,355,45,18,40,3,0,0,-1,0,0,0,0,0,0,0,0,0
+1,11,13,4,100,0,0,22,0,0,0,-1--1--1,,1|(895,329)|
+1,12,13,1,4,0,0,22,0,0,0,-1--1--1,,1|(824,329)|
+11,13,0,858,329,7,8,34,3,0,0,1,0,0,0,0,0,0,0,0,0
+10,14,tasa ventas,858,355,44,18,40,3,0,0,-1,0,0,0,0,0,0,0,0,0
+1,15,17,2,4,0,0,22,0,0,0,-1--1--1,,1|(1070,329)|
+1,16,17,5,100,0,0,22,0,0,0,-1--1--1,,1|(1009,329)|
+11,17,0,1043,329,7,8,34,3,0,0,1,0,0,0,0,0,0,0,0,0
+10,18,tasa retrasos,1043,355,50,18,40,3,0,0,-1,0,0,0,0,0,0,0,0,0
+1,19,21,6,4,0,0,22,0,0,0,-1--1--1,,1|(1282,329)|
+1,20,21,2,100,0,0,22,0,0,0,-1--1--1,,1|(1220,329)|
+11,21,0,1246,329,7,8,34,3,0,0,1,0,0,0,0,0,0,0,0,0
+10,22,tasa despacho,1246,355,52,18,40,3,0,0,-1,0,0,0,0,0,0,0,0,0
+10,23,demanda base,856,513,48,48,11,3,0,0,-1,1,0,0,0,0,0,0,0,0
+10,24,efecto estacionalidad,956,447,37,37,2,3,0,0,-1,1,0,0,0,0,0,0,0,0
+10,25,Nivel Servicio,1009,117,50,50,2,3,0,0,-1,1,0,0,0,0,0,0,0,0
+10,26,Visibilidad Stock,840,93,50,50,2,3,0,0,-1,1,0,0,0,0,0,0,0,0
+10,27,Procesos Manuales,676,86,55,55,11,3,0,0,-1,1,0,0,0,0,0,0,0,0
+10,28,Tiempo Picking,1210,559,36,36,2,3,0,0,-1,1,0,0,0,0,0,0,0,0
+10,29,tiempo picking base,1262,686,55,55,11,3,0,0,-1,1,0,0,0,0,0,0,0,0
+10,30,Lineas Pedido,1406,553,48,48,11,3,0,0,-1,1,0,0,0,0,0,0,0,0
+10,31,factor retraso,1000,263,48,48,2,3,0,0,-1,1,0,0,0,0,0,0,0,0
+10,32,factor picking,1233,456,35,35,2,3,0,0,-1,1,0,0,0,0,0,0,0,0
+10,33,tiempo picking optimo,1370,462,55,55,11,3,0,0,-1,1,0,0,0,0,0,0,0,0
+10,34,orden compra,482,499,39,39,2,3,0,0,-1,1,0,0,0,0,0,0,0,0
+10,35,stock objetivo,410,381,37,37,2,3,0,0,-1,1,0,0,0,0,0,0,0,0
+10,36,delay importacion,641,462,43,43,2,3,0,0,-1,1,0,0,0,0,0,0,0,0
+10,37,tiempo resolucion pedidos,1438,371,55,55,2,3,0,0,-1,1,0,0,0,0,0,0,0,0
+10,38,pedidos totales referencia,1207,111,55,55,11,3,0,0,-1,1,0,0,0,0,0,0,0,0
+1,39,27,26,1,0,0,0,0,128,0,-1--1--1,,1|(740,66)|
+1,40,26,25,1,0,0,0,0,128,0,-1--1--1,,1|(919,74)|
+1,41,2,25,1,0,0,0,0,128,0,-1--1--1,,1|(1117,222)|
+1,42,38,25,1,0,0,0,0,128,0,-1--1--1,,1|(1091,70)|
+1,43,25,14,1,0,0,0,0,128,0,-1--1--1,,1|(903,217)|
+1,44,23,14,1,0,0,0,0,128,0,-1--1--1,,1|(831,432)|
+1,45,24,14,1,0,0,0,0,128,0,-1--1--1,,1|(884,420)|
+1,46,25,31,1,0,0,0,0,128,0,-1--1--1,,1|(994,184)|
+1,47,31,18,0,0,0,0,0,128,0,-1--1--1,,1|(0,0)|
+1,48,14,18,1,0,0,0,0,128,0,-1--1--1,,1|(946,384)|
+1,49,28,32,0,0,0,0,0,128,0,-1--1--1,,1|(0,0)|
+1,50,33,32,1,0,0,0,0,128,0,-1--1--1,,1|(1294,495)|
+1,51,29,28,0,0,0,0,0,128,0,-1--1--1,,1|(0,0)|
+1,52,30,28,1,0,0,0,0,128,0,-1--1--1,,1|(1311,591)|
+1,53,2,22,1,0,0,0,0,128,0,-1--1--1,,1|(1196,380)|
+1,54,37,22,1,0,0,0,0,128,0,-1--1--1,,1|(1334,399)|
+1,55,1,34,1,0,0,0,0,128,0,-1--1--1,,1|(694,521)|
+1,56,35,34,1,0,0,0,0,128,0,-1--1--1,,1|(432,445)|
+1,57,36,34,1,0,0,0,0,128,0,-1--1--1,,1|(568,503)|
+1,58,34,10,1,0,0,0,0,128,0,-1--1--1,,1|(519,409)|
+1,59,36,10,1,0,0,0,0,128,0,-1--1--1,,1|(658,452)|
+10,60,Cobertura Inventario,742,214,44,44,2,3,0,0,-1,1,0,0,0,0,0,0,0,0
+1,61,1,60,1,0,0,0,0,128,0,-1--1--1,,1|(708,276)|
+1,62,14,60,1,0,0,0,0,128,0,-1--1--1,,1|(840,269)|
+10,63,Brecha Stock,623,233,36,36,2,3,0,0,-1,1,0,0,0,0,0,0,0,0
+1,64,35,63,1,0,0,0,0,128,0,-1--1--1,,1|(478,281)|
+1,65,1,63,1,0,0,0,0,128,0,-1--1--1,,1|(655,300)|
+10,66,Ventas Acumuladas,751,605,55,55,2,3,0,0,0,1,0,0,0,0,0,0,0,0
+1,67,14,66,1,0,0,0,0,128,0,-1--1--1,,1|(782,447)|
+10,68,Pedidos Resueltos Acumulados,1374,222,55,55,2,3,0,0,0,1,0,0,0,0,0,0,0,0
+1,69,22,68,1,0,0,0,0,128,0,-1--1--1,,1|(1257,283)|
+10,70,Capacidad Despacho Semanal,973,649,55,55,11,3,0,0,-1,1,0,0,0,0,0,0,0,0
+10,71,penalidad picking,1043,546,42,42,11,2,0,3,-1,1,0,0,128-128-128,0-0-0,|||128-128-128,0,0,0,0,0,0
+1,72,71,18,1,0,0,0,0,64,0,-1--1--1,,1|(1021,442)|
+10,73,unidades por pedido,1130,449,53,53,11,2,0,3,-1,1,0,0,128-128-128,0-0-0,|||128-128-128,0,0,0,0,0,0
+1,74,73,18,0,0,0,0,0,64,0,-1--1--1,,1|(0,0)|
+10,75,Time,958,567,29,29,11,2,0,3,-1,1,0,0,128-128-128,0-0-0,|||128-128-128,0,0,0,0,0,0
+1,76,75,24,1,0,0,0,0,64,0,-1--1--1,,1|(976,527)|
+///---\\\
+:L<%^E!@
+5:Ventas Acumuladas
+19:82,0
+24:0
+25:0
+26:0
+23:0
+15:0,0,0,0,0,0
+27:0,
+34:0,
+42:0
+72:0
+73:0
+95:0
+96:0
+97:0
+77:0
+78:0
+102:1
+93:0
+94:0
+92:0
+91:0
+90:0
+87:0
+75:
+43:
+103:8,8,8,3,8
+105:0,0,0,0,0,0,0,0,0,0
+104:Vensim Sans|12||0-0-0|0-0-0|-1--1--1|0-0-255|192-192-192|-1--1--1
