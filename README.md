@@ -8,6 +8,10 @@
 # 💡 Optimización en Cadena de Suministro LED
 **Dinámica de Sistemas para la Gestión Estratégica de Bodega**
 
+▶️ **[Ver la aplicación en vivo en Streamlit](https://dinamica-de-sistemas-led-light-optimizacion-cadena-suministros.streamlit.app/)**
+
+![Panel de Streamlit](Captura%20de%20pantalla%202026-03-09%20093808.png)
+
 Este repositorio contiene un proyecto completo de **Ciencia de Datos y Simulación mediante Dinámica de Sistemas**, enfocado en la mejora de procesos logísticos (implementación de un **WMS** y reestructuración de **Slotting**) dentro del almacén principal de una empresa importadora y distribuidora de iluminación comercial. El proyecto integra modelos de simulación matemáticos y herramientas de visualización de Python a través de Streamlit.
 
 ---
